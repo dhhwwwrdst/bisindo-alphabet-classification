@@ -5,7 +5,7 @@ import numpy as np
 import json
 
 from PIL import Image
-from pathlib import Path
+from huggingface_hub import hf_hub_download
 
 # ==============================
 # KONFIGURASI HALAMAN
@@ -20,40 +20,55 @@ st.set_page_config(
 st.title("BISINDO Alphabet Classification")
 
 st.write(
-    "Aplikasi klasifikasi gesture alfabet BISINDO "
-    "menggunakan MobileNetV3 dan ResNet50."
+    "Klasifikasi gesture alfabet BISINDO "
+    "menggunakan model MobileNetV3 dan ResNet50."
 )
 
 # ==============================
-# LOAD LABEL KELAS
+# REPOSITORY HUGGING FACE
 # ==============================
 
-BASE_DIR = Path(__file__).parent
-
-with open(BASE_DIR / "models" / "classes.json", "r") as f:
-    classes = json.load(f)
+REPO_ID = "dhwardsta/bisindo-alphabet-models"
 
 # ==============================
-# LOAD MODEL
+# DOWNLOAD MODEL
 # ==============================
 
 @st.cache_resource
 def load_models():
 
+    mobilenet_path = hf_hub_download(
+        repo_id=REPO_ID,
+        filename="mobilenetv3_bisindo.keras"
+    )
+
+    resnet_path = hf_hub_download(
+        repo_id=REPO_ID,
+        filename="resnet50_bisindo.keras"
+    )
+
+    classes_path = hf_hub_download(
+        repo_id=REPO_ID,
+        filename="classes.json"
+    )
+
     mobilenet = tf.keras.models.load_model(
-        BASE_DIR / "models" / "mobilenetv3_bisindo.keras"
+        mobilenet_path
     )
 
     resnet = tf.keras.models.load_model(
-        BASE_DIR / "models" / "resnet50_bisindo.keras"
+        resnet_path
     )
 
-    return mobilenet, resnet
+    with open(classes_path, "r") as f:
+        classes = json.load(f)
+
+    return mobilenet, resnet, classes
 
 
 try:
-    mobilenet_model, resnet_model = load_models()
-    st.success("Model berhasil dimuat.")
+    mobilenet_model, resnet_model, classes = load_models()
+    st.success("Kedua model berhasil dimuat!")
 
 except Exception as e:
     st.error(f"Gagal memuat model: {e}")
@@ -64,7 +79,7 @@ except Exception as e:
 # ==============================
 
 selected_model = st.selectbox(
-    "Pilih Model:",
+    "Pilih Model Klasifikasi",
     ["MobileNetV3", "ResNet50"]
 )
 
@@ -91,6 +106,7 @@ if uploaded_file is not None:
 
     with col1:
         st.subheader("Gambar Input")
+
         st.image(
             image,
             caption="Gambar gesture yang diunggah",
@@ -101,10 +117,10 @@ if uploaded_file is not None:
     # PREPROCESSING
     # ==============================
 
-    image = image.resize((224, 224))
+    processed_image = image.resize((224, 224))
 
     image_array = np.array(
-        image,
+        processed_image,
         dtype=np.float32
     )
 
@@ -124,11 +140,13 @@ if uploaded_file is not None:
             verbose=0
         )[0]
 
-    predicted_index = np.argmax(predictions)
+    predicted_index = int(np.argmax(predictions))
 
     predicted_class = classes[predicted_index]
 
-    confidence = predictions[predicted_index] * 100
+    confidence = float(
+        predictions[predicted_index] * 100
+    )
 
     # ==============================
     # HASIL PREDIKSI
@@ -149,7 +167,7 @@ if uploaded_file is not None:
         )
 
     # ==============================
-    # TOP 3 PREDICTION
+    # TOP 3 PREDIKSI
     # ==============================
 
     st.subheader("Top 3 Prediksi")
@@ -161,21 +179,13 @@ if uploaded_file is not None:
     for index in top_indices:
 
         label = classes[index]
-
-        score = predictions[index] * 100
+        score = float(predictions[index])
 
         st.write(
-            f"**{label}** — {score:.2f}%"
+            f"**{label}** — {score * 100:.2f}%"
         )
 
-        st.progress(float(predictions[index]))
-
-else:
-
-    st.info(
-        "Silakan upload gambar gesture tangan "
-        "untuk memulai klasifikasi."
-    )
+        st.progress(score)
 
 # ==============================
 # FOOTER
