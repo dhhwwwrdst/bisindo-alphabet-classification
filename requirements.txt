@@ -1,0 +1,4 @@
+streamlit
+tensorflow==VERSI_TENSORFLOW_COLAB
+numpy
+pillow
